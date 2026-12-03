@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Hogwarts — 3D Exploration</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d18;color:#fff;font-family:Georgia,serif}
+#scene{position:fixed;inset:0}canvas{display:block}
+#title{position:fixed;top:16px;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none;text-shadow:0 2px 14px #000;z-index:3;width:90%}
+#title h1{font-size:clamp(22px,4vw,38px);letter-spacing:4px;margin:0;color:#f2dfb1}#title small{letter-spacing:3px;color:#d4c8a6}
+#panel{position:fixed;left:14px;top:14px;z-index:5;display:flex;gap:8px;flex-wrap:wrap;max-width:42vw}
+button{border:1px solid #c9b47b;background:rgba(14,22,35,.82);color:#f5e7bd;padding:10px 13px;border-radius:9px;font:14px Georgia;backdrop-filter:blur(8px)}
+button:active{background:#66552e}
+#help{position:fixed;left:14px;bottom:14px;z-index:4;background:rgba(5,10,18,.72);padding:10px 13px;border:1px solid #8e794b;border-radius:10px;font:12px/1.5 Arial;max-width:290px;color:#eee}
+#prompt{position:fixed;left:50%;bottom:22%;transform:translateX(-50%);z-index:5;background:rgba(9,15,25,.88);border:1px solid #d8bf7b;padding:11px 16px;border-radius:10px;display:none;text-align:center;font:14px Arial}
+#joystick{position:fixed;left:22px;bottom:105px;width:116px;height:116px;border-radius:50%;background:rgba(230,220,190,.12);border:1px solid rgba(240,220,170,.55);z-index:6;touch-action:none;display:none}
+#stick{position:absolute;left:35px;top:35px;width:44px;height:44px;border-radius:50%;background:rgba(230,210,160,.7);border:1px solid #fff}
+#actions{position:fixed;right:18px;bottom:28px;z-index:6;display:none;gap:9px;flex-direction:column}
+#actions button{width:76px;height:48px;padding:5px}
+#status{position:fixed;right:14px;top:14px;z-index:4;font:12px Arial;color:#eadbb4;background:rgba(5,10,18,.65);padding:9px 12px;border-radius:9px}
+#intro{position:fixed;inset:0;z-index:10;background:radial-gradient(ellipse at center,#283a4c 0%,#101b2a 48%,#050912 100%);display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
+#intro .card{max-width:560px;border:1px solid #b69b5b;background:rgba(7,13,23,.72);padding:30px;border-radius:18px;box-shadow:0 0 60px #000}
+#intro h2{font-size:clamp(30px,7vw,54px);color:#f0dca8;letter-spacing:4px;margin:0 0 12px}
+#intro p{font:15px/1.6 Arial;color:#e5dfd1}
+#intro button{font-size:17px;padding:13px 24px;margin-top:12px}
+@media(max-width:700px){#panel{max-width:75vw}#panel button{font-size:11px;padding:8px}#help{max-width:190px;font-size:10px}#joystick{display:block}#actions{display:flex}#status{top:auto;bottom:14px;right:12px}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="scene"></div>
+<div id="title"><h1>HOGWARTS</h1><small>THE MAGICAL CASTLE — 3D EXPLORATION</small></div>
+<div id="panel">
+  <button id="freeBtn">Free Camera</button><button id="walkBtn">Explore as Player</button>
+  <button id="dayBtn">Day / Night</button><button id="weatherBtn">Weather: Clear</button><button id="exitBtn" style="display:none">Exit Location</button>
+</div>
+<div id="status">Mode: Free Camera</div>
+<div id="help">Explore the castle and grounds.<br>Free camera: drag to rotate, scroll to zoom.<br>Player: WASD / arrow keys, drag to look.<br>Walk near a glowing doorway and tap INTERACT.</div>
+<div id="prompt">Press INTERACT</div>
+<div id="joystick"><div id="stick"></div></div>
+<div id="actions"><button id="interactBtn">INTERACT</button><button id="jumpBtn">JUMP</button></div>
+<div id="intro"><div class="card"><h2>HOGWARTS</h2><p>Step into a magical castle and explore its towers, courtyard, Great Hall, library, classrooms, lake and forest.</p><p><small>This is an original, procedural 3D fan-style exploration prototype. It is not an official Hogwarts game.</small></p><button id="startBtn">ENTER THE CASTLE</button></div></div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9db4c7); scene.fog=new THREE.Fog(0x9db4c7,100,330);
+const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,700);
+camera.position.set(75,65,105);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.05;
+document.getElementById('scene').appendChild(renderer.domElement);
+const orbit=new OrbitControls(camera,renderer.domElement); orbit.target.set(0,18,0); orbit.enableDamping=true; orbit.maxPolarAngle=Math.PI*.49; orbit.minDistance=15; orbit.maxDistance=220;
+scene.add(new THREE.HemisphereLight(0xdceaff,0x38402d,2.0));
+const sun=new THREE.DirectionalLight(0xffe5bd,3.0); sun.position.set(-70,120,50); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); sun.shadow.camera.left=-150; sun.shadow.camera.right=150; sun.shadow.camera.top=150; sun.shadow.camera.bottom=-150; scene.add(sun);
+const mats={stone:new THREE.MeshStandardMaterial({color:0x777b80,roughness:.92}),dark:new THREE.MeshStandardMaterial({color:0x454d59,roughness:.9}),roof:new THREE.MeshStandardMaterial({color:0x343c4c,roughness:.82}),grass:new THREE.MeshStandardMaterial({color:0x425c3d,roughness:1}),path:new THREE.MeshStandardMaterial({color:0x827d70,roughness:1}),water:new THREE.MeshStandardMaterial({color:0x254b60,roughness:.25,metalness:.15}),wood:new THREE.MeshStandardMaterial({color:0x4c3021,roughness:.85}),gold:new THREE.MeshStandardMaterial({color:0xc6a45c,metalness:.65,roughness:.3}),glow:new THREE.MeshStandardMaterial({color:0x65d9ff,emissive:0x168bff,emissiveIntensity:2.5}),window:new THREE.MeshStandardMaterial({color:0xffd88a,emissive:0xffa52b,emissiveIntensity:1.7})};
+function addBox(parent,x,y,z,w,h,d,mat,cast=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=true;parent.add(m);return m}
+function addCylinder(parent,x,y,z,rt,rb,h,mat,seg=12){const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+function addCone(parent,x,y,z,r,h,mat,seg=12){const m=new THREE.Mesh(new THREE.ConeGeometry(r,h,seg),mat);m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m}
+function addSphere(parent,x,y,z,r,mat){const m=new THREE.Mesh(new THREE.SphereGeometry(r,12,10),mat);m.position.set(x,y,z);parent.add(m);return m}
+const ground=addBox(scene,0,-2,0,420,3,420,mats.grass,false);
+const lake=addCylinder(scene,-90,-.15,-30,47,47,.4,mats.water,64); lake.rotation.x=Math.PI/2; lake.scale.set(1,.35,1);
+const path=addBox(scene,0,-.2,72,18,.3,120,mats.path,false);
+const castle=new THREE.Group();scene.add(castle);
+addBox(castle,0,13,0,65,26,48,mats.stone);
+addBox(castle,0,27,0,27,3,27,mats.dark);
+function tower(x,z,h,r=7){addCylinder(castle,x,h/2,z,r,r,h,mats.stone,16);addCylinder(castle,x,h+1,z,r*1.04,r*1.04,2,mats.dark,16);addCone(castle,x,h+7,z,r*1.35,13,mats.roof,16);addSphere(castle,x,h+13.3,z,.65,mats.gold)}
+tower(-28,-18,53,7);tower(28,-18,59,7);tower(-28,18,44,6);tower(28,18,48,6);tower(0,-2,70,8);
+for(let i=0;i<7;i++){let x=-24+i*8;addBox(castle,x,34,-24,4,13,4,mats.stone);addCone(castle,x,43,-24,3,7,mats.roof)}
+// windows on main facades
+for(let z of [-24,24])for(let x=-25;x<=25;x+=8){addBox(castle,x,14,z+(z>0?.3:-.3),2.2,5,.5,mats.window,false);addBox(castle,x,17.2,z+(z>0?.35:-.35),2.8,.45,.7,mats.dark,false)}
+// main entrance and steps
+addBox(castle,0,5,24,13,10,2,mats.dark);addBox(castle,0,2,31,18,1,13,mats.path);
+for(let i=0;i<5;i++)addBox(castle,0,.5+i*.45,25+i*1.5,15-i*.7,1,2,mats.stone);
+// buttresses
+for(let x of [-18,-9,9,18]){addBox(castle,x,10,25,2,20,2,mats.dark);addCone(castle,x,22,25,2.5,5,mats.roof)}
+// courtyard walls and towers
+for(let x of [-48,48]){addBox(scene,x,7,0,3,14,82,mats.stone);tower(x,-40,20,4);tower(x,40,20,4)}
+addBox(scene,0,7,-42,100,14,3,mats.stone);addBox(scene,0,7,42,100,14,3,mats.stone);
+// archway
+addBox(scene,0,9,42,20,18,3,mats.stone);addBox(scene,0,3,42,9,6,4,mats.dark);
+// grounds: hills, trees, rocks
+for(let i=0;i<95;i++){let a=Math.random()*Math.PI*2,rad=75+Math.random()*90,x=Math.cos(a)*rad,z=Math.sin(a)*rad;if(Math.abs(x)<55&&Math.abs(z)<58)continue;let h=5+Math.random()*12;addCylinder(scene,x,h/2-1,z,.8,1.5,h,mats.wood,7);let crown=addSphere(scene,x,h+1,z,3+Math.random()*3,new THREE.MeshStandardMaterial({color:[0x263d31,0x344b37,0x40533b][i%3],roughness:1}));crown.scale.y=1.35}
+for(let i=0;i<32;i++){let x=(Math.random()-.5)*260,z=(Math.random()-.5)*240;if(Math.abs(x)<60&&Math.abs(z)<60)continue;let rock=addSphere(scene,x,Math.random()*2,z,2+Math.random()*5,mats.dark);rock.scale.y=.5}
+// lake edge and small island
+const island=addSphere(scene,-90,0,-30,14,mats.grass);island.scale.set(1,.2,1);
+for(let i=0;i<9;i++){let a=i/9*Math.PI*2;addCylinder(scene,-90+Math.cos(a)*9,4,-30+Math.sin(a)*9,.5,.7,8,mats.wood,7);addSphere(scene,-90+Math.cos(a)*9,9,-30+Math.sin(a)*9,3,mats.grass)}
+// glowing portal arches placed around grounds
+const portals=[];
+function portal(name,x,z,color,dest){const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);const ring=new THREE.Mesh(new THREE.TorusGeometry(5,.55,12,48),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:1.7,metalness:.35}));ring.position.y=6;g.add(ring);const inner=new THREE.Mesh(new THREE.CircleGeometry(4.5,48),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.22,side:THREE.DoubleSide}));inner.position.y=6;g.add(inner);addBox(g,-5,3,0,1,6,1,mats.dark);addBox(g,5,3,0,1,6,1,mats.dark);portals.push({name,x,z,dest,group:g})}
+portal('Great Hall',0,12,0xd5a64c,'great');portal('Library',-36,0,0x68baff,'library');portal('Classroom',36,0,0x9c80e8,'classroom');portal('Forbidden Forest',-65,65,0x62df9a,'forest');portal('Quidditch Grounds',65,65,0xd8a45a,'quidditch');
+// Interior rooms are displayed as accessible magical locations around an interior hub
+const interiors=new THREE.Group();scene.add(interiors);interiors.visible=false;
+function roomShell(cx,cz,w,d,title){let g=new THREE.Group();g.position.set(cx,0,cz);interiors.add(g);addBox(g,0,-.3,0,w,.6,d,mats.path);addBox(g,0,9,-d/2,w,18,1,mats.stone);addBox(g,-w/2,9,0,1,18,d,mats.stone);addBox(g,w/2,9,0,1,18,d,mats.stone);addBox(g,0,18,0,w,1,d,mats.dark);for(let x=-w/2+5;x<w/2-2;x+=9)addBox(g,x,12,-d/2+1,2,5,.4,mats.window,false);return g}
+const great=roomShell(0,0,70,42,'Great Hall');
+for(let z=-12;z<=12;z+=12){for(let x=-24;x<=24;x+=12){addBox(great,x,2,z,2,1,17,mats.wood);for(let s of [-1,1])addBox(great,x+s*7,1,z,1,2,1,mats.wood)}}
+for(let i=0;i<15;i++){let x=(Math.random()-.5)*50,z=(Math.random()-.5)*20;let c=addCylinder(great,x,15,z,.12,.12,2,mats.gold,8);addSphere(great,x,16,z,.45,mats.window)}
+const library=roomShell(95,0,54,42,'Library');
+for(let x=-20;x<=20;x+=10){addBox(library,x,8,-15,6,15,2,mats.wood);for(let y=3;y<15;y+=3)for(let j=-1;j<=1;j++)addBox(library,x+j*1.4,y,-13.8,1,1.2,.5,new THREE.MeshStandardMaterial({color:[0x6b3827,0x35546b,0x8b713d][(Math.abs(j)+Math.floor(y))%3]}))}
+const classroom=roomShell(190,0,54,42,'Classroom');
+for(let x=-16;x<=16;x+=10)for(let z=-10;z<=10;z+=10){addBox(classroom,x,2,z,6,1,3,mats.wood);addBox(classroom,x,4,z,1,3,1,mats.wood)}
+addBox(classroom,0,7,-18,24,10,1,mats.dark);
+const forest=roomShell(285,0,70,60,'Forbidden Forest');
+for(let i=0;i<35;i++){let x=(Math.random()-.5)*58,z=(Math.random()-.5)*48;addCylinder(forest,x,8,z,.8,1.2,16,mats.wood,7);addSphere(forest,x,18,z,4,new THREE.MeshStandardMaterial({color:0x294333}))}
+const quid=roomShell(390,0,90,60,'Quidditch Grounds');
+addBox(quid,0,0,0,75,.3,40,new THREE.MeshStandardMaterial({color:0x49683b}));
+for(let x of [-30,30])for(let z of [-10,0,10]){let hoop=new THREE.Mesh(new THREE.TorusGeometry(3,.25,8,24),mats.gold);hoop.position.set(x,12,z);quid.add(hoop);addCylinder(quid,x,6,z,.25,.25,12,mats.wood,8)}
+// Connect interior rooms through glowing arch gateways
+const interiorDoors=[];
+function door(x,z,label,target){let ring=new THREE.Mesh(new THREE.TorusGeometry(3,.3,10,32),new THREE.MeshStandardMaterial({color:0x76d9ff,emissive:0x167dff,emissiveIntensity:2}));ring.position.set(x,4,z);interiors.add(ring);interiorDoors.push({x,z,label,target,mesh:ring})}
+door(0,18,'Great Hall','great');door(95,18,'Library','library');door(190,18,'Classroom','classroom');door(285,25,'Forbidden Forest','forest');door(390,25,'Quidditch Grounds','quidditch');
+// player
+const player=new THREE.Group();scene.add(player);const body=new THREE.Mesh(new THREE.CapsuleGeometry(.8,2,4,8),new THREE.MeshStandardMaterial({color:0x27384d,roughness:.8}));body.position.y=2;body.castShadow=true;player.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.65,12,10),new THREE.MeshStandardMaterial({color:0xd7b18d}));head.position.y=3.7;player.add(head);player.position.set(0,0,65);
+let mode='free',weather=0,night=false,currentInterior=null,nearby=null;const keys={};let joy={x:0,y:0};let yaw=0,pitch=-.15;const clock=new THREE.Clock();
+function setMode(m){mode=m;document.getElementById('status').textContent='Mode: '+(m==='free'?'Free Camera':'Character Explorer');orbit.enabled=m==='free';if(m==='player'){camera.position.set(player.position.x+12,player.position.y+9,player.position.z+16);yaw=Math.atan2(player.position.x-camera.position.x,player.position.z-camera.position.z)}document.getElementById('freeBtn').style.background=m==='free'?'#66552e':'';document.getElementById('walkBtn').style.background=m==='player'?'#66552e':''}
+document.getElementById('freeBtn').onclick=()=>setMode('free');document.getElementById('walkBtn').onclick=()=>setMode('player');
+document.getElementById('dayBtn').onclick=()=>{night=!night;scene.background.set(night?0x080e25:0x9db4c7);scene.fog.color.set(night?0x080e25:0x9db4c7);sun.intensity=night?.45:3;sun.color.set(night?0x8aaaff:0xffe5bd)};
+document.getElementById('weatherBtn').onclick=()=>{weather=(weather+1)%3;document.getElementById('weatherBtn').textContent=['Weather: Clear','Weather: Rain','Weather: Snow'][weather];rain.visible=weather===1;snow.visible=weather===2};
+// particles weather
+function particleField(count,color,size){let geo=new THREE.BufferGeometry(),arr=new Float32Array(count*3);for(let i=0;i<count;i++){arr[i*3]=(Math.random()-.5)*250;arr[i*3+1]=Math.random()*100;arr[i*3+2]=(Math.random()-.5)*250}geo.setAttribute('position',new THREE.BufferAttribute(arr,3));let p=new THREE.Points(geo,new THREE.PointsMaterial({color,size,transparent:true,opacity:.8}));scene.add(p);return p}
+const rain=particleField(1800,0x9fc8ee,.12),snow=particleField(900,0xffffff,.55);rain.visible=false;snow.visible=false;
+function exitLocation(){currentInterior=null;interiors.visible=false;castle.visible=true;player.position.set(0,0,65);document.getElementById('status').textContent='Mode: Character Explorer';document.getElementById('exitBtn').style.display='none';document.getElementById('prompt').style.display='none';}
+function interact(){if(mode!=='player')return;if(currentInterior===null){if(nearby){currentInterior=nearby;interiors.visible=true;castle.visible=false;player.position.set(({great:0,library:95,classroom:190,forest:285,quidditch:390})[nearby],0,28);document.getElementById('status').textContent='Exploring: '+nearby.toUpperCase();document.getElementById('exitBtn').style.display='inline-block';}else{document.getElementById('status').textContent='Find a glowing entrance nearby';}}else{let d=Math.hypot(player.position.x-({great:0,library:95,classroom:190,forest:285,quidditch:390})[currentInterior],player.position.z-28);if(d<12)exitLocation();else document.getElementById('status').textContent='Find the glowing entrance to exit';}}
+document.getElementById('interactBtn').onclick=interact;document.getElementById('exitBtn').onclick=exitLocation;document.getElementById('jumpBtn').onclick=()=>{if(mode==='player')player.position.y=2.5};
+document.getElementById('startBtn').onclick=()=>{document.getElementById('intro').style.display='none';setMode('free')};
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key==='e'||e.key==='Enter')interact();if(e.key==='Escape')setMode('free')});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+// mobile joystick
+const joyEl=document.getElementById('joystick'),stick=document.getElementById('stick');let joyActive=false;
+joyEl.addEventListener('pointerdown',e=>{joyActive=true;joyEl.setPointerCapture(e.pointerId);moveJoy(e)});joyEl.addEventListener('pointermove',e=>{if(joyActive)moveJoy(e)});function moveJoy(e){let r=joyEl.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),len=Math.hypot(dx,dy),max=35;if(len>max){dx=dx/len*max;dy=dy/len*max}joy.x=dx/max;joy.y=dy/max;stick.style.transform=`translate(${dx}px,${dy}px)`}function resetJoy(){joyActive=false;joy.x=joy.y=0;stick.style.transform=''}joyEl.addEventListener('pointerup',resetJoy);joyEl.addEventListener('pointercancel',resetJoy);
+// touch drag to look in player mode
+let lastTouch=null;renderer.domElement.addEventListener('pointerdown',e=>{if(mode==='player')lastTouch={x:e.clientX,y:e.clientY}});renderer.domElement.addEventListener('pointermove',e=>{if(mode==='player'&&lastTouch){yaw-=(e.clientX-lastTouch.x)*.005;pitch=Math.max(-.65,Math.min(.35,pitch-(e.clientY-lastTouch.y)*.003));lastTouch={x:e.clientX,y:e.clientY}}});renderer.domElement.addEventListener('pointerup',()=>lastTouch=null);
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04),t=clock.elapsedTime;
+portals.forEach((p,i)=>{p.group.children[0].rotation.z=t*.35;p.group.children[1].rotation.z=-t*.2;p.group.position.y=Math.sin(t*1.4+i)*.25});
+if(mode==='player'){
+ let f=(keys.w||keys.arrowup?-1:0)+(keys.s||keys.arrowdown?1:0)-joy.y;
+ let s=(keys.d||keys.arrowright?1:0)+(keys.a||keys.arrowleft?-1:0)+joy.x;
+ let len=Math.hypot(f,s);if(len>1){f/=len;s/=len}
+ let dir=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw)),side=new THREE.Vector3(dir.z,0,-dir.x);
+ player.position.addScaledVector(dir,-f*dt*17);player.position.addScaledVector(side,s*dt*17);
+ if(Math.abs(f)+Math.abs(s)>.05)player.rotation.y=Math.atan2(-side.x*s-dir.x*f,-side.z*s-dir.z*f);
+ player.position.y=Math.max(0,player.position.y-dt*9);
+ camera.position.lerp(new THREE.Vector3(player.position.x+Math.sin(yaw)*13,player.position.y+8+pitch*8,player.position.z+Math.cos(yaw)*13),.12);
+ camera.lookAt(player.position.x,player.position.y+3,player.position.z);
+ let list=currentInterior?interiorDoors:portals.map(p=>({x:p.x,z:p.z,label:p.name,target:p.dest}));
+ nearby=null;let best=10;
+ for(let p of list){let d=Math.hypot(player.position.x-(p.x+(currentInterior?0:0)),player.position.z-p.z);if(d<best){best=d;nearby=p.target}}
+ let prompt=document.getElementById('prompt');prompt.style.display=best<10?'block':'none';prompt.textContent=best<10?'INTERACT — '+(list.find(p=>p.target===nearby)?.label||'ENTER'):'';
+}
+if(weather===1){let a=rain.geometry.attributes.position.array;for(let i=0;i<a.length;i+=3){a[i+1]-=dt*65;if(a[i+1]<0)a[i+1]=100}rain.geometry.attributes.position.needsUpdate=true}
+if(weather===2){let a=snow.geometry.attributes.position.array;for(let i=0;i<a.length;i+=3){a[i+1]-=dt*8;a[i]+=Math.sin(t+i)*dt*.3;if(a[i+1]<0)a[i+1]=100}snow.geometry.attributes.position.needsUpdate=true}
+if(mode==='free')orbit.update();
+renderer.render(scene,camera)}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeig
