@@ -156,4 +156,7 @@ if(weather===2){let a=snow.geometry.attributes.position.array;for(let i=0;i<a.le
 if(mode==='free')orbit.update();
 renderer.render(scene,camera)}
 animate();
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeig
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
